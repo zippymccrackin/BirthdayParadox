@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Birthday Paradox Visualizer</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <style>
+    :root {
+      --bg: #0f1220;
+      --panel: #1a1f3c;
+      --accent: #7dd3fc;
+      --danger: #f87171;
+      --highlight: #facc15;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: radial-gradient(1200px 600px at 50% -200px, #1f2a5a, var(--bg));
+      color: var(--text);
+      overflow-x: hidden;
+    }
+
+    header {
+      padding: 24px 32px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+    }
+
+    h1 { margin: 0; font-size: 1.6rem; letter-spacing: 0.3px; }
+
+    .controls { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+
+    button {
+      background: linear-gradient(135deg, #38bdf8, #6366f1);
+      border: none; color: #020617;
+      padding: 12px 18px; font-size: 0.95rem; font-weight: 600;
+      border-radius: 12px; cursor: pointer;
+      box-shadow: 0 10px 25px rgba(56,189,248,0.35);
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    button:hover { transform: translateY(-1px); box-shadow: 0 14px 30px rgba(56,189,248,0.45); }
+    button:active { transform: translateY(0); }
+
+    .stats { color: var(--muted); font-size: 0.9rem; }
+
+    .timeline {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+      padding: 24px;
+      justify-items: center;
+    }
+
+    .month {
+      width: 100%;
+      background: rgba(255,255,255,0.04);
+      border-radius: 18px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-height: 180px;
+    }
+
+    .month h2 {
+      margin: 0; font-size: 0.9rem;
+      font-weight: 600; color: var(--accent);
+      text-align: center; letter-spacing: 0.4px;
+    }
+
+    .people { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+    .person { width: 56px; text-align: center; font-size: 0.65rem; color: var(--muted); position: relative; animation: popIn 0.35s ease-out; }
+    .person.match { border: 2px solid var(--highlight); border-radius: 8px; }
+
+    @keyframes popIn { from { transform: scale(0.5) translateY(10px); opacity: 0; } to { transform: scale(1) translateY(0); opacity: 1; } }
+
+    .avatar { width: 48px; height: 48px; margin: 0 auto 4px; }
+    .collision-overlay { position: fixed; inset: 0; pointer-events: none; display: flex; align-items: center; justify-content: center; font-size: 3rem; font-weight: 800; color: var(--danger); text-shadow: 0 0 30px rgba(248,113,113,0.8); opacity: 0; transition: opacity 0.4s ease; }
+    .collision-overlay.show { opacity: 1; }
+    .collision-overlay span { background: rgba(0,0,0,0.5); padding: 20px 32px; border-radius: 24px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>🎂 Birthday Paradox Visualizer</h1>
+    <div class="controls">
+      <div class="stats" id="stats">People: 0 · Collisions: 0 · Probability: 0%</div>
+      <button id="addPerson">Add Person</button>
+      <button id="resetButton">Reset</button>
+    </div>
+  </header>
+
+  <main class="timeline" id="timeline"></main>
+
+  <div class="collision-overlay" id="collisionOverlay">
+    <span>🎉 Birthday Match!</span>
+  </div>
+
+  <script>
+    const months = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+    const daysInMonth = [31,28,31,30,31,30,31,31,30,31,30,31];
+    const timeline = document.getElementById('timeline');
+    const stats = document.getElementById('stats');
+    const overlay = document.getElementById('collisionOverlay');
+    const birthdayMap = new Map();
+    const birthdayToElements = new Map();
+    let peopleCount = 0, collisionCount = 0;
+
+    function createTimeline(){
+      timeline.innerHTML = '';
+      months.forEach((m,i)=>{
+        const monthDiv = document.createElement('div');
+        monthDiv.className='month';
+        monthDiv.dataset.month=i;
+        monthDiv.innerHTML=`<h2>${m}</h2><div class="people"></div>`;
+        timeline.appendChild(monthDiv);
+      });
+    }
+
+    createTimeline();
+
+    function randomChoice(arr){ return arr[Math.floor(Math.random()*arr.length)]; }
+    function randomColor(){ return `hsl(${Math.random()*360},70%,65%)`; }
+
+    function generateBirthday(){
+      const dayOfYear=Math.floor(Math.random()*365)+1;
+      let remaining=dayOfYear;
+      for(let m=0;m<12;m++){
+        if(remaining<=daysInMonth[m]) return {month:m,day:remaining,key:dayOfYear};
+        remaining-=daysInMonth[m];
+      }
+    }
+
+    function createAvatar(){
+      const skin=randomChoice(['#f1c27d','#e0ac69','#c68642','#8d5524']);
+      const hair=Math.random()<0.7?randomColor():null;
+      const hat=Math.random()<0.25?randomColor():null;
+      const hasPipe=Math.random()<0.2;
+      const jacket=Math.random()<0.8?randomColor():null;
+      const hasMole=Math.random()<0.15;
+      const eyeColor = '#111';
+      const hasBeard=Math.random()<0.25;
+      const avatar=document.createElementNS('http://www.w3.org/2000/svg','svg');
+      avatar.setAttribute('viewBox','0 0 100 100');
+      avatar.setAttribute('width','48');
+      avatar.setAttribute('height','48');
+      avatar.innerHTML=`<circle cx="50" cy="50" r="45" fill="${skin}"/>
+        ${hair?`<path d="M5 40 Q50 0 95 40 Z" fill="${hair}"/>`:''}
+        ${hat?`<rect x="15" y="5" width="70" height="18" rx="8" fill="${hat}"/>`:''}
+        <circle cx="35" cy="50" r="4" fill="${eyeColor}"/>
+        <circle cx="65" cy="50" r="4" fill="${eyeColor}"/>
+        <path d="M35 68 Q50 75 65 68" stroke="#222" stroke-width="3" fill="none"/>
+        ${hasPipe?`<rect x="75" y="65" width="20" height="5" rx="2" fill="#6b4f2c"/>`:''}
+        ${hasMole?`<circle cx="60" cy="60" r="2" fill="#000"/>`:''}
+        ${hasBeard?`<path d="M30 72 Q50 85 70 72" stroke="#000" stroke-width="2" fill="none"/>`:''}`;
+      const wrapper=document.createElement('div');
+      wrapper.className='avatar';
+      wrapper.appendChild(avatar);
+      return {avatar:wrapper,jacket};
+    }
+
+    function addPerson(){
+      const {month,day,key}=generateBirthday();
+      const monthEl=document.querySelector(`.month[data-month="${month}"] .people`);
+      const person=document.createElement('div');
+      person.className='person';
+      const {avatar,jacket}=createAvatar();
+      person.appendChild(avatar);
+      if(jacket){const j=document.createElement('div');j.className='jacket';j.style.setProperty('--jacket',jacket);person.appendChild(j);}
+      const label=document.createElement('div');
+      label.textContent=`${months[month].slice(0,3)} ${day}`;
+      person.appendChild(label);
+
+      let inserted=false;
+      for(let i=0; i<monthEl.children.length; i++){
+        const existing = monthEl.children[i];
+        const existingDay=parseInt(existing.querySelector('div:last-child').textContent.split(' ')[1]);
+        if(day<existingDay){
+          monthEl.insertBefore(person, existing);
+          inserted=true;
+          break;
+        }
+      }
+      if(!inserted) monthEl.appendChild(person);
+
+      peopleCount++;
+      if(!birthdayToElements.has(key)) birthdayToElements.set(key, []);
+      birthdayToElements.get(key).push(person);
+
+      // Highlight all matches
+      if(birthdayToElements.get(key).length > 1){
+        birthdayToElements.get(key).forEach(el => el.classList.add('match'));
+        collisionCount++;
+        showCollision();
+      }
+
+      birthdayMap.set(key,true);
+      updateStats();
+    }
+
+    function showCollision(){ overlay.classList.add('show'); setTimeout(()=>overlay.classList.remove('show'),900); }
+
+    function updateStats(){
+      let prob=0;
+      if(peopleCount>1){
+        let pNoMatch=1;
+        for(let i=0;i<peopleCount;i++) pNoMatch*=(365-i)/365;
+        prob=1-pNoMatch;
+      }
+      stats.textContent=`People: ${peopleCount} · Collisions: ${collisionCount} · Probability: ${(prob*100).toFixed(1)}%`;
+    }
+
+    function resetSimulation(){
+      peopleCount=0;
+      collisionCount=0;
+      birthdayMap.clear();
+      birthdayToElements.clear();
+      createTimeline();
+      updateStats();
+    }
+
+    document.getElementById('addPerson').addEventListener('click',addPerson);
+    document.getElementById('resetButton').addEventListener('click',resetSimulation);
+  </script>
+</body>
+</html>
